@@ -1,10 +1,12 @@
 package com.online.service.bus.service;
 
+import com.online.service.bus.component.BusTicketEventProducer;
+import com.online.service.bus.dto.kafka.TicketBookedEvent;
 import com.online.service.bus.dto.request.TicketRequest;
 import com.online.service.bus.dto.response.TicketResponse;
+import com.online.service.bus.dto.response.UserResponse;
 import com.online.service.bus.entity.BusTicket;
 import com.online.service.bus.repo.BusTicketRepository;
-import com.online.service.bus.dto.response.UserResponse;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
@@ -14,10 +16,15 @@ public class BusTicketService {
 
     private final BusTicketRepository ticketRepository;
     private final RestClient userRestClient;
+    private final BusTicketEventProducer eventProducer;
 
-    public BusTicketService(BusTicketRepository ticketRepository, RestClient userRestClient) {
+    public BusTicketService(
+            BusTicketRepository ticketRepository,
+            RestClient userRestClient,
+            BusTicketEventProducer eventProducer) {
         this.ticketRepository = ticketRepository;
         this.userRestClient = userRestClient;
+        this.eventProducer = eventProducer;
     }
 
     @Transactional
@@ -42,6 +49,19 @@ public class BusTicketService {
 
         BusTicket saved = ticketRepository.save(ticket);
 
+        // 3. Publish event after DB transaction commits
+        TicketBookedEvent event = TicketBookedEvent.fromTicket(
+                saved.getId(),
+                saved.getUserId(),
+                saved.getBusNumber(),
+                saved.getSource(),
+                saved.getDestination(),
+                saved.getSeatNumber(),
+                saved.getStatus(),
+                saved.getBookedAt()
+        );
+        eventProducer.publishAfterCommit(event);
+
         return new TicketResponse(
                 saved.getId(),
                 saved.getUserId(),
@@ -55,4 +75,3 @@ public class BusTicketService {
         );
     }
 }
-

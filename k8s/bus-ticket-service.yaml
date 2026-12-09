@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bus-ticket-deployment
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: bus-ticket-service
+  template:
+    metadata:
+      labels:
+        app: bus-ticket-service
+    spec:
+      containers:
+        - name: bus-ticket-service
+          image: jangirakshay05/bus-ticket-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8082
+          env:
+            - name: SERVER_PORT
+              value: "8082"
+            - name: SPRING_DATASOURCE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: ticket-config
+                  key: BUS_DB_URL
+            - name: SPRING_DATASOURCE_USERNAME
+              valueFrom:
+                configMapKeyRef:
+                  name: ticket-config
+                  key: POSTGRES_USER
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: ticket-secret
+                  key: POSTGRES_PASSWORD
+            - name: SPRING_FLYWAY_SCHEMAS
+              value: "busticket"
+            - name: SPRING_FLYWAY_ENABLED
+              value: "true"
+            - name: SPRING_JPA_HIBERNATE_DDL_AUTO
+              value: "validate"
+            - name: USER_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: ticket-config
+                  key: USER_SERVICE_URL
+            - name: SPRING_KAFKA_BOOTSTRAP_SERVERS
+              valueFrom:
+                configMapKeyRef:
+                  name: ticket-config
+                  key: KAFKA_BOOTSTRAP_SERVERS
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bus-ticket-service
+spec:
+  selector:
+    app: bus-ticket-service
+  ports:
+    - port: 8082
+      targetPort: 8082
+      nodePort: 30082
+  type: LoadBalancer
