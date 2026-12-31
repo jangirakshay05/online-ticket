@@ -1,3 +1,4 @@
+/*
 package com.online.service.bus.config;
 import com.online.service.bus.dto.kafka.TicketBookedEvent;
 import org.apache.kafka.clients.producer.ProducerConfig;
@@ -43,4 +44,4 @@ public class KafkaConfig {
             ProducerFactory<String, TicketBookedEvent> producerFactory) {
         return new KafkaTemplate<>(producerFactory);
     }
-}
+}*/

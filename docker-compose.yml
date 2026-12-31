@@ -1,4 +1,11 @@
+name: online-ticket-booking
+
 services:
+
+  # =====================================
+  # POSTGRESQL DATABASE
+  # =====================================
+
   postgres-db:
     image: postgres:19-alpine
     container_name: ticketbooking-postgres
@@ -7,6 +14,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-akshay}
       POSTGRES_DB: onlineticket
     ports:
+      # host : container
       - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql
@@ -18,6 +26,13 @@ services:
     networks:
       - ticket-network
 
+    restart: unless-stopped
+
+
+  # =====================================
+  # APACHE KAFKA - LOCAL KRAFT BROKER
+  # =====================================
+
   kafka:
     image: apache/kafka:3.8.0
     container_name: kafka
@@ -26,21 +41,30 @@ services:
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:29092,PLAINTEXT_HOST://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    networks:
+      - ticket-network
     healthcheck:
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 10
-    networks:
-      - ticket-network
+
+    restart: unless-stopped
+
+        # =====================================
+      # USER MICROSERVICE
+      # =====================================
 
   user-service:
     build:
@@ -56,8 +80,9 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-akshay}
       SPRING_FLYWAY_ENABLED: "true"
       SPRING_JPA_HIBERNATE_DDL_AUTO: validate
-      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       KAFKA_CONSUMER_GROUP: user-service-group
+
     depends_on:
       postgres-db:
         condition: service_healthy
@@ -65,6 +90,13 @@ services:
         condition: service_healthy
     networks:
       - ticket-network
+
+    restart: unless-stopped
+
+
+        # =====================================
+      # BUS-TICKET MICROSERVICE
+      # =====================================
 
   bus-ticket-service:
     build:
@@ -82,7 +114,7 @@ services:
       SPRING_FLYWAY_ENABLED: "true"
       SPRING_JPA_HIBERNATE_DDL_AUTO: validate
       USER_SERVICE_URL: http://user-service:8081
-      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
     depends_on:
       postgres-db:
         condition: service_healthy
@@ -93,8 +125,50 @@ services:
     networks:
       - ticket-network
 
+
+    restart: unless-stopped
+
+
+    # =====================================
+  # PAYMENT MICROSERVICE
+  # =====================================
+
+  payment-service:
+    build:
+      context: .
+      dockerfile: payment-service/Dockerfile
+    container_name: payment-service
+    ports:
+      - "8084:8084"
+    environment:
+      SERVER_PORT: 8084
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-db:5432/onlineticket?currentSchema=payment
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-akshay}
+      SPRING_FLYWAY_SCHEMAS: payment
+      SPRING_FLYWAY_ENABLED: "true"
+      SPRING_JPA_HIBERNATE_DDL_AUTO: validate
+      USER_SERVICE_URL: http://user-service:8081
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    depends_on:
+      postgres-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      user-service:
+        condition: service_started
+      bus-ticket-service:
+        condition: service_started
+    networks:
+      - ticket-network
+
+    restart: unless-stopped
+
+
 volumes:
   postgres_data:
+  kafka-data:
+    external: true
 
 networks:
   ticket-network:

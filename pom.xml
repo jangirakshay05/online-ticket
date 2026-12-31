@@ -18,6 +18,7 @@
 	<modules>
 		<module>user-service</module>
 		<module>bus-ticket-service</module>
+		<module>payment-service</module>
 	</modules>
 
 	<properties>

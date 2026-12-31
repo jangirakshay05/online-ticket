@@ -39,7 +39,7 @@ public class KafkaConsumerConfig {
         JacksonJsonDeserializer<TicketEventMessage> valueDeserializer =
                 new JacksonJsonDeserializer<>(TicketEventMessage.class, jsonMapper);
         valueDeserializer.setUseTypeHeaders(false);
-        valueDeserializer.trustedPackages("*");
+        valueDeserializer.trustedPackages("com.online.service.user.component");
 
         ErrorHandlingDeserializer<String> keyErrorDeserializer =
                 new ErrorHandlingDeserializer<>(new StringDeserializer());

@@ -30,7 +30,7 @@ public class TicketEventConsumer {
     @KafkaListener(
             topics = "bus-ticket-events",
             groupId = "${KAFKA_CONSUMER_GROUP:user-service-group}",
-            containerFactory = "kafkaListenerContainerFactory"
+           containerFactory = "kafkaListenerContainerFactory"
     )
     public void consumeTicketEvent(TicketEventMessage event) {
         if (event == null || event.eventId() == null) {

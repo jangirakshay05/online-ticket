@@ -1,23 +1,58 @@
-# Stage 1: Build bus-ticket-service from parent context
+# syntax=docker/dockerfile:1
+
+# ==========================================
+# STAGE 1: BUILD APPLICATION
+# ==========================================
+
 FROM maven:3.9.9-eclipse-temurin-21-alpine AS builder
+
 WORKDIR /app
 
-# Copy parent and module pom files
-COPY pom.xml .
-COPY user-service/pom.xml ./user-service/
-COPY bus-ticket-service/pom.xml ./bus-ticket-service/
+# Copy parent Maven POM
+COPY pom.xml ./pom.xml
 
-# Copy source code and build only bus-ticket-service
+# Copy all child module POM files
+COPY user-service/pom.xml ./user-service/pom.xml
+COPY bus-ticket-service/pom.xml ./bus-ticket-service/pom.xml
+COPY payment-service/pom.xml ./payment-service/pom.xml
+
+# Copy bus-ticket-service source code
 COPY bus-ticket-service/src ./bus-ticket-service/src
-RUN mvn clean package -pl bus-ticket-service -DskipTests
 
-# Stage 2: Lightweight Production Runtime (JRE 21)
-FROM eclipse-temurin:21-jre-alpine
+# Build selected module and required dependencies
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -B -ntp clean package \
+    -pl bus-ticket-service \
+    -am \
+    -DskipTests
+
+
+# ==========================================
+# STAGE 2: PRODUCTION RUNTIME
+# ==========================================
+
+FROM eclipse-temurin:21-jre-alpine AS runtime
+
 WORKDIR /app
 
-RUN addgroup -S spring && adduser -S spring -G spring
+# Create non-root application user
+RUN addgroup -S spring && \
+    adduser -S spring -G spring
+
+# Copy executable JAR from builder
+COPY --from=builder \
+    --chown=spring:spring \
+    /app/bus-ticket-service/target/*.jar \
+    /app/app.jar
+
+# Run application as non-root user
 USER spring:spring
 
-COPY --from=builder /app/bus-ticket-service/target/*.jar app.jar
+# Spring Boot application port
 EXPOSE 8082
-ENTRYPOINT ["java", "-XX:+UseContainerSupport", "-XX:MaxRAMPercentage=75.0", "-jar", "app.jar"]
+
+# Configure JVM container memory
+ENV JAVA_TOOL_OPTIONS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
+
+# Start Spring Boot application
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]
