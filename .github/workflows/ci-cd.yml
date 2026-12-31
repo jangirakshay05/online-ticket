@@ -1,4 +1,4 @@
-# Ticket Booking multi-module CI pipeline
+# Ticket Booking multi-module CI pipelinee
 # Current phase: compile, unit test, and validate all three Docker images.
 # Image publishing / deployment will be added in the registry and CD phases.
 name: Microservices CI Pipeline
