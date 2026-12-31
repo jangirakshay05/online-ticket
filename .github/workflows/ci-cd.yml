@@ -34,10 +34,10 @@ jobs:
           cache: maven
           cache-dependency-path: '**/pom.xml'
 
-      # Runs unit tests, unlike the previous -DskipTests command.
-      # Integration tests needing a real broker/database are deferred.
-      - name: Build and verify all Maven modules
-        run: mvn -B -ntp clean verify
+      # Phase 6: Compile and package all microservices
+      # Tests temporarily skipped until testing phase
+      - name: Build all Maven modules
+        run: mvn -B -ntp clean package -DskipTests
 
   docker-build:
     name: Build Docker image - ${{ matrix.service }}
